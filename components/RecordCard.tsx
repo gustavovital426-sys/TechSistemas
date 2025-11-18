@@ -21,12 +21,24 @@ const RecordCard: React.FC<RecordCardProps> = ({ record, isHistoryView = false }
     const [error, setError] = useState('');
     const [showDetails, setShowDetails] = useState(false);
 
+    // Guard against totally malformed record to prevent crashes
+    if (!record || !record.type) {
+        return (
+            <div className="p-5 rounded-lg shadow-md bg-red-100 border-l-4 border-red-500">
+                <p className="font-bold text-red-800">Erro: Registro Inválido</p>
+                <p className="text-sm text-red-700">Este registro está corrompido e não pode ser exibido.</p>
+            </div>
+        );
+    }
+
     const handleFinishTrip = () => {
+        if (record.type !== 'VIAGEM' || typeof record.startOdometer !== 'number') return;
+
         if (!endOdometer) {
             setError('Hodômetro final é obrigatório.');
             return;
         }
-        if (record.type === 'VIAGEM' && endOdometer < record.startOdometer) {
+        if (endOdometer < record.startOdometer) {
             setError('Hodômetro final não pode ser menor que o inicial.');
             return;
         }
@@ -61,6 +73,27 @@ const RecordCard: React.FC<RecordCardProps> = ({ record, isHistoryView = false }
         }
     }
 
+    const formatNumber = (value: any, locale = 'pt-BR') => {
+        if (typeof value !== 'number' || isNaN(value)) {
+            return 'N/A';
+        }
+        return value.toLocaleString(locale);
+    };
+
+    const formatCurrency = (value: any) => {
+        if (typeof value !== 'number' || isNaN(value)) {
+            return 'N/A';
+        }
+        return `R$ ${value.toFixed(2).replace('.', ',')}`;
+    };
+    
+    const formatLiters = (value: any) => {
+        if (typeof value !== 'number' || isNaN(value)) {
+            return 'N/A';
+        }
+        return `${value.toFixed(2).replace('.', ',')} L`;
+    };
+
     const formatDateTime = (iso: string | null, hideTime: boolean = false) => {
         if (!iso) return 'N/A';
         const date = new Date(iso);
@@ -70,7 +103,7 @@ const RecordCard: React.FC<RecordCardProps> = ({ record, isHistoryView = false }
         return hideTime ? date.toLocaleDateString('pt-BR') : date.toLocaleString('pt-BR');
     };
     
-    const formatDate = (iso: string) => {
+    const formatDate = (iso?: string | null) => {
         if (!iso) return 'N/A';
         const date = new Date(iso);
         if (isNaN(date.getTime())) {
@@ -86,7 +119,7 @@ const RecordCard: React.FC<RecordCardProps> = ({ record, isHistoryView = false }
                     {isTrip ? <Car className="h-6 w-6 text-teltex-blue" /> : <Fuel className="h-6 w-6 text-teltex-green" />}
                     <div>
                         <h3 className="font-bold text-lg text-gray-800">{isTrip ? 'Registro de Viagem' : 'Abastecimento'}</h3>
-                        <p className="text-sm font-mono text-gray-600 bg-gray-200 px-2 py-0.5 rounded">{record.id}</p>
+                        <p className="text-sm font-mono text-gray-600 bg-gray-200 px-2 py-0.5 rounded">{record.id || 'ID Inválido'}</p>
                     </div>
                 </div>
                 {isTrip && record.status === 'IN_PROGRESS' && (
@@ -99,19 +132,19 @@ const RecordCard: React.FC<RecordCardProps> = ({ record, isHistoryView = false }
 
             <div className="mt-4 space-y-2 text-sm text-gray-700">
                 <div className="flex items-center"><Calendar size={14} className="mr-2" /> <strong>Data:</strong> {formatDate(isTrip ? record.startTime : record.timestamp)}</div>
-                <div className="flex items-center"><Car size={14} className="mr-2" /> <strong>Viatura:</strong> {record.vehicle}</div>
+                <div className="flex items-center"><Car size={14} className="mr-2" /> <strong>Viatura:</strong> {record.vehicle || 'N/A'}</div>
                 
                 {isTrip ? (
                     <>
-                        <div className="flex items-center"><GaugeCircle size={14} className="mr-2" /> <strong>KM Inicial:</strong> {record.startOdometer.toLocaleString('pt-BR')}</div>
-                        <div className="flex items-center"><GaugeCircle size={14} className="mr-2" /> <strong>KM Final:</strong> {record.endOdometer ? record.endOdometer.toLocaleString('pt-BR') : 'N/A'}</div>
-                        <div className="flex items-center"><MapPin size={14} className="mr-2" /> <strong>Trajeto:</strong> {record.originDestination}</div>
+                        <div className="flex items-center"><GaugeCircle size={14} className="mr-2" /> <strong>KM Inicial:</strong> {formatNumber(record.startOdometer)}</div>
+                        <div className="flex items-center"><GaugeCircle size={14} className="mr-2" /> <strong>KM Final:</strong> {formatNumber(record.endOdometer)}</div>
+                        <div className="flex items-center"><MapPin size={14} className="mr-2" /> <strong>Trajeto:</strong> {record.originDestination || 'N/A'}</div>
                     </>
                 ) : (
                     <>
-                         <div className="flex items-center"><GaugeCircle size={14} className="mr-2" /> <strong>Hodômetro:</strong> {record.odometerBefore.toLocaleString('pt-BR')}</div>
-                        <div className="flex items-center"><Fuel size={14} className="mr-2" /> <strong>Valor:</strong> R$ {record.fuelAmountValue.toFixed(2).replace('.', ',')}</div>
-                        <div className="flex items-center"><Fuel size={14} className="mr-2" /> <strong>Litros:</strong> {record.fuelAmountLiters.toFixed(2).replace('.', ',')} L</div>
+                         <div className="flex items-center"><GaugeCircle size={14} className="mr-2" /> <strong>Hodômetro:</strong> {formatNumber(record.odometerBefore)}</div>
+                        <div className="flex items-center"><Fuel size={14} className="mr-2" /> <strong>Valor:</strong> {formatCurrency(record.fuelAmountValue)}</div>
+                        <div className="flex items-center"><Fuel size={14} className="mr-2" /> <strong>Litros:</strong> {formatLiters(record.fuelAmountLiters)}</div>
                     </>
                 )}
                 {isHistoryView && isTrip && record.status === 'COMPLETED' && (
@@ -165,7 +198,7 @@ const RecordCard: React.FC<RecordCardProps> = ({ record, isHistoryView = false }
             {showDetails && (
                 <div className="mt-4 pt-4 border-t border-gray-300 space-y-2">
                     <h4 className="font-bold text-md text-gray-800">Detalhes do Registro</h4>
-                    <DetailItem label="Condutor" value={record.driverName} />
+                    <DetailItem label="Condutor" value={record.driverName || 'N/A'} />
                     {isTrip ? (
                         <>
                             <DetailItem label="Data/Hora Início" value={formatDateTime(record.startTime, isHistoryView)} />
@@ -176,25 +209,25 @@ const RecordCard: React.FC<RecordCardProps> = ({ record, isHistoryView = false }
                     ) : (
                         <>
                             <DetailItem label="Data/Hora" value={formatDateTime(record.timestamp, isHistoryView)} />
-                            <DetailItem label="Combustível" value={record.fuelType} />
-                            <DetailItem label="KM Antes" value={record.odometerBefore.toLocaleString('pt-BR')} />
-                            <DetailItem label="KM Depois" value={record.odometerAfter.toLocaleString('pt-BR')} />
+                            <DetailItem label="Combustível" value={record.fuelType || 'N/A'} />
+                            <DetailItem label="KM Antes" value={formatNumber(record.odometerBefore)} />
+                            <DetailItem label="KM Depois" value={formatNumber(record.odometerAfter)} />
                             <div className="grid grid-cols-2 gap-4 mt-2">
                                 <div>
                                     <p className="text-sm font-medium text-gray-600">Hodômetro Antes</p>
-                                    <img src={record.odometerBeforePhoto || ''} alt="Hodômetro Antes" className="rounded-md w-full h-auto object-cover mt-1" />
+                                    {record.odometerBeforePhoto && <img src={record.odometerBeforePhoto} alt="Hodômetro Antes" className="rounded-md w-full h-auto object-cover mt-1" />}
                                 </div>
                                 <div>
                                     <p className="text-sm font-medium text-gray-600">Hodômetro Depois</p>
-                                    <img src={record.odometerAfterPhoto || ''} alt="Hodômetro Depois" className="rounded-md w-full h-auto object-cover mt-1" />
+                                    {record.odometerAfterPhoto && <img src={record.odometerAfterPhoto} alt="Hodômetro Depois" className="rounded-md w-full h-auto object-cover mt-1" />}
                                 </div>
                                 <div>
                                     <p className="text-sm font-medium text-gray-600">Bomba de Combustível</p>
-                                    <img src={record.fuelPumpPhoto || ''} alt="Bomba de Combustível" className="rounded-md w-full h-auto object-cover mt-1" />
+                                    {record.fuelPumpPhoto && <img src={record.fuelPumpPhoto} alt="Bomba de Combustível" className="rounded-md w-full h-auto object-cover mt-1" />}
                                 </div>
                                 <div>
                                     <p className="text-sm font-medium text-gray-600">Recibo</p>
-                                    <img src={record.receiptPhoto || ''} alt="Recibo" className="rounded-md w-full h-auto object-cover mt-1" />
+                                    {record.receiptPhoto && <img src={record.receiptPhoto} alt="Recibo" className="rounded-md w-full h-auto object-cover mt-1" />}
                                 </div>
                             </div>
                         </>

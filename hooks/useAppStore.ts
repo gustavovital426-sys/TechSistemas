@@ -1,10 +1,67 @@
 import { create } from 'zustand';
 import { AppState, Record, Page } from '../types';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist, PersistStorage } from 'zustand/middleware';
+import { DRIVERS } from '../constants';
 
 const getBrasiliaTimestamp = () => {
     return new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' })).toISOString();
 };
+
+const isValidRecord = (r: any): r is Record => {
+    // Basic structure check
+    if (!r || typeof r.id !== 'string' || typeof r.type !== 'string' || typeof r.driverName !== 'string' || typeof r.vehicle !== 'string') {
+        return false;
+    }
+
+    // Type-specific checks for core data needed for rendering/calculations
+    if (r.type === 'VIAGEM') {
+        return typeof r.startOdometer === 'number' && typeof r.startTime === 'string';
+    }
+    
+    if (r.type === 'ABASTECIMENTO') {
+        return typeof r.fuelAmountValue === 'number' && 
+               typeof r.fuelAmountLiters === 'number' && 
+               typeof r.timestamp === 'string';
+    }
+
+    // Unrecognized type
+    return false;
+};
+
+// Custom storage object that safely handles JSON parsing/stringifying
+// to prevent app crashes from corrupted localStorage data.
+const safeJsonStorage: PersistStorage<Partial<AppState>> = {
+  getItem: (name) => {
+    const str = localStorage.getItem(name);
+    if (!str) {
+      return null;
+    }
+    try {
+      // This will throw if the data is not valid JSON,
+      // preventing the app from crashing.
+      return JSON.parse(str);
+    } catch (e) {
+      console.error(
+        "Failed to parse persisted state from localStorage. Clearing corrupted data.",
+        e
+      );
+      localStorage.removeItem(name);
+      return null; // Ensures the app loads with a clean state.
+    }
+  },
+  setItem: (name, value) => {
+    try {
+      // Use a try-catch for stringifying, just in case of complex states
+      localStorage.setItem(name, JSON.stringify(value));
+    } catch (e) {
+      console.error("Failed to save state to localStorage.", e);
+    }
+  },
+  removeItem: (name) => {
+    localStorage.removeItem(name);
+  },
+};
+
 
 export const useAppStore = create<AppState>()(
   persist(
@@ -124,7 +181,49 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'teltex-drive-control-storage',
-      storage: createJSONStorage(() => localStorage),
+      storage: safeJsonStorage,
+      merge: (persistedState: unknown, currentState) => {
+        try {
+          if (typeof persistedState !== 'object' || persistedState === null) {
+            return currentState;
+          }
+
+          const state = { ...currentState, ...(persistedState as object) };
+
+          // Validate and sanitize `records`
+          if (!Array.isArray(state.records)) {
+            state.records = [];
+          } else {
+            state.records = state.records.filter(isValidRecord);
+          }
+
+          // Validate `currentUser` to ensure they are a valid driver
+          if (typeof state.currentUser !== 'string' || !DRIVERS.includes(state.currentUser)) {
+            state.currentUser = null;
+          }
+
+          // Validate `page`
+          const validPages: Page[] = ['ESCOLHER_CONDUTOR', 'MEUS_REGISTROS', 'REGISTRO_VIAGEM', 'REGISTRO_ABASTECIMENTO', 'DASHBOARD', 'HISTORICO'];
+          if (typeof state.page !== 'string' || !validPages.includes(state.page as Page)) {
+              state.page = 'ESCOLHER_CONDUTOR';
+          }
+
+          // if user is not logged in, force to login page
+          if (!state.currentUser) {
+            state.page = 'ESCOLHER_CONDUTOR';
+          }
+          
+          // Validate `logo`
+          if (typeof state.logo !== 'string' && state.logo !== null) {
+            state.logo = null;
+          }
+
+          return state;
+        } catch (error) {
+          console.error("Error during state hydration from localStorage. Resetting state to prevent crash.", error);
+          return currentState; // Return the initial, clean state on any error.
+        }
+      },
     }
   )
 );
