@@ -1,0 +1,7 @@
+{
+  "name": "Teltex Drive Control",
+  "description": "A comprehensive system for managing and tracking the usage of Teltex company vehicles, including trip logs, refueling records, and administrative dashboards.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
